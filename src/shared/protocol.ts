@@ -60,6 +60,12 @@ export const ClientRequest = {
      * `state.standalone`; every client then joins it. See LaunchStandaloneReply.
      */
     LaunchStandalone: 'standalone:launch',
+    /**
+     * Join the standalone game the room has open: its code, and for the party
+     * owner the token that makes them its owner. Ask every time, not only after
+     * a launch, so an owner who steps out to the party and back is still the owner.
+     */
+    JoinStandalone: 'standalone:join',
     Ping: 'time:ping'
 } as const;
 
@@ -152,6 +158,12 @@ export interface LaunchStandaloneRequest {
 export interface LaunchStandaloneReply {
     roomCode: string;
     ownerToken: string;
+}
+
+/** The open game's room code; `ownerToken` only for the party's owner. */
+export interface JoinStandaloneReply {
+    roomCode: string;
+    ownerToken?: string;
 }
 
 export interface PingReply {

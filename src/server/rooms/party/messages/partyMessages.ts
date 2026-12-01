@@ -89,6 +89,10 @@ export const partyMessages = {
         return reply(ctx, await this.standalone.launch(client.sessionId, message.gameId));
     }),
 
+    [ClientRequest.JoinStandalone](this: PartyHandlerScope, client: Client, _message: unknown, ctx: MessageContext) {
+        return reply(ctx, this.standalone.ticket(client.sessionId));
+    },
+
     [ClientRequest.KickPlayer]: validate(kickPlayerRequest, function (this: PartyHandlerScope, client, message, ctx) {
         return reply(ctx, this.kickPlayer(client.sessionId, message.playerId));
     }),
