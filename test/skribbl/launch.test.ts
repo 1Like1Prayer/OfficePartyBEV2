@@ -10,7 +10,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { ColyseusTestServer } from '@colyseus/testing';
 import appConfig from '../../src/app.config.js';
 import { PROTOCOL_VERSION } from '../../src/shared/constants.js';
-import { ClientRequest, PARTY_ROOM_NAME, type LaunchStandaloneReply } from '../../src/shared/protocol.js';
+import { ClientRequest, PARTY_ROOM_NAME, type JoinStandaloneReply, type LaunchStandaloneReply } from '../../src/shared/protocol.js';
 import type { PartyRoom } from '../../src/server/rooms/party/PartyRoom.js';
 
 const join = { protocolVersion: PROTOCOL_VERSION };
@@ -64,8 +64,19 @@ describe('launching a standalone game from the party lobby', () => {
         // Both keep their party seats meanwhile.
         assert.equal(party.state.players.size, 2);
 
-        await guestInGame.leave();
+        // The owner steps out to the party and back: a fresh ticket still carries the token, so the room is theirs again.
         await ownerInGame.leave();
+        await until(() => guestInGame.state.ownerId === guestInGame.sessionId, 'the guest to stand in as owner');
+        const guestTicket = (await guest.request(ClientRequest.JoinStandalone)) as unknown as JoinStandaloneReply;
+        assert.deepEqual(guestTicket, { roomCode: reply.roomCode });
+        const ownerTicket = (await owner.request(ClientRequest.JoinStandalone)) as unknown as JoinStandaloneReply;
+        assert.deepEqual(ownerTicket, { roomCode: reply.roomCode, ownerToken: reply.ownerToken });
+        const ownerBack = await colyseus.sdk.joinById(reply.roomCode, { ...join, name: 'Ada', ownerToken: ownerTicket.ownerToken });
+        await until(() => ownerBack.state.ownerId === ownerBack.sessionId, 'the owner to take the game room back');
+
+        await guestInGame.leave();
+        await ownerBack.leave();
         await until(() => owner.state.standalone.roomCode === '', 'the party to forget the closed game');
+        await assert.rejects(owner.request(ClientRequest.JoinStandalone), refusedWith('wrong_phase'));
     });
 });

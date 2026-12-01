@@ -4,12 +4,13 @@
  * `state.standalone`, and every client in the party moves into it while
  * keeping its seat here. Leaving the game brings a player back to this lobby.
  *
- * The owner gets a one-off token with the code, so they own the game room
- * too, whoever's browser gets there first.
+ * The party's owner gets a token with the code, so they own the game room
+ * too, whoever's browser gets there first. They get it again every time they
+ * join (see `ticket`), so stepping out to the party and back keeps the room theirs.
  */
 
 import { randomBytes } from 'node:crypto';
-import type { LaunchStandaloneReply } from '../../../shared/protocol.js';
+import type { JoinStandaloneReply, LaunchStandaloneReply } from '../../../shared/protocol.js';
 import { STANDALONE_CATALOG, type StandaloneGameId } from '../../../shared/standalone/catalog.js';
 import type { Members } from '../../platform/members.js';
 import { refuse, succeed, type Outcome } from '../../platform/outcome.js';
@@ -25,6 +26,8 @@ export interface StandaloneRooms {
 
 export class StandaloneLauncher {
     private launching = false;
+    /** The open game's owner token; handed to whoever owns the party when they join. */
+    private ownerToken: string | null = null;
 
     constructor(
         private readonly ctx: PartyContext,
@@ -51,10 +54,20 @@ export class StandaloneLauncher {
             const roomCode = await this.rooms.create(meta.roomName, { partyCode: state.roomCode, ownerToken });
             state.standalone.gameId = gameId;
             state.standalone.roomCode = roomCode;
+            this.ownerToken = ownerToken;
             return succeed({ roomCode, ownerToken });
         } finally {
             this.launching = false;
         }
+    }
+
+    /** What a player needs to join the open game; the owner token for the party's owner only. */
+    ticket(playerId: string): Outcome<JoinStandaloneReply> {
+        if (!this.members.get(playerId)) return refuse('not_in_room', 'You are not in this room.');
+        const roomCode = this.ctx.state.standalone.roomCode;
+        if (roomCode === '') return refuse('wrong_phase', 'No game is open.');
+        const ownerToken = this.members.isOwner(playerId) ? this.ownerToken : null;
+        return succeed(ownerToken === null ? { roomCode } : { roomCode, ownerToken });
     }
 
     /** The game's room closed (everyone left it): the lobby stops offering it. */
@@ -63,5 +76,6 @@ export class StandaloneLauncher {
         if (link.roomCode !== roomCode) return;
         link.gameId = '';
         link.roomCode = '';
+        this.ownerToken = null;
     }
 }
